@@ -759,6 +759,20 @@ if ($jfState -eq 'FAILED') {
 }
 Report-PatchState -Name 'startup locale init' -State $jfState
 
+# В 2.8.1 сервер отвергает ru в профиле. Локальный выбор не должен откатываться.
+$profileGuard = 'try{if(JSON.parse(window.localStorage.getItem("openchamber.i18n.v1")||"null")?.locale==="ru")return Promise.resolve(true)}catch{}'
+$profileState = 'skip'
+if ($core -match 'restoreLocale:') {
+  $anchors = [regex]::Matches($core, 'applyProfileLocale:[A-Za-z_$][A-Za-z0-9_$]*=>\{')
+  $profileState = 'FAILED'
+  if ($anchors.Count -eq 1) {
+    $at = $anchors[0].Index + $anchors[0].Length
+    if ($core.Substring($at).StartsWith($profileGuard)) { $profileState = 'already' }
+    else { $core = $core.Insert($at, $profileGuard); $profileState = 'patched' }
+  }
+}
+Report-PatchState -Name 'profile locale sync' -State $profileState
+
 # Повторный запуск поверх уже пропатченного ядра не может восстановить исходный
 # вид init-функции — берём его из штампа прошлой установки, иначе удаление
 # без .bak не сможет вернуть файл байт-в-байт.
