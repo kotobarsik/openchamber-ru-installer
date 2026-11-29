@@ -106,6 +106,7 @@ function Remove-RuFromLoader {
   # Returns @{ text = <loader>; initLeft = <bool> }.
   param([string]$Loader,[string]$InitOrig)
   $l = $Loader
+  $l = $l.Replace('try{if(JSON.parse(window.localStorage.getItem("openchamber.i18n.v1")||"null")?.locale==="ru")return Promise.resolve(true)}catch{}', '')
   $l = [regex]::Replace($l, '(\["en"(?:,"[A-Za-z-]+")*),"ru"\]', '$1]')
   # В 2.3.1 ru вставляется после tr, а дальше идут ar/he, поэтому '…russian"}' уже не
   # закрывает объект — вырезаем саму пару целиком, не трогая следующую за ней.
