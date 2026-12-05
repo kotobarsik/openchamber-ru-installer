@@ -143,25 +143,27 @@ function Remove-RuFromLoader {
 function Stop-AppIfRunning {
   param([switch]$Force)
   if ($env:OC_RU_SKIP_APPCHECK -eq '1') { Write-Warn 'Проверка запущенного приложения пропущена (OC_RU_SKIP_APPCHECK=1).'; return }
-  $procs = @(Get-Process -Name 'OpenChamber' -ErrorAction SilentlyContinue)
+  # В Desktop 2.9.0 сервер Windows может работать после выхода из приложения.
+  $processNames = @('OpenChamber', 'OpenChamber Server')
+  $procs = @(Get-Process -Name $processNames -ErrorAction SilentlyContinue)
   if ($procs.Count -eq 0) { Write-Ok 'OpenChamber не запущен.'; return }
-  Write-Warn ("OpenChamber запущен (процессов: {0}). Восстанавливать файлы запущенного приложения опасно." -f $procs.Count)
+  Write-Warn ("Запущен OpenChamber или его сервер (процессов: {0}). Восстанавливать файлы запущенного приложения опасно." -f $procs.Count)
   $close = $false
   if ($Force) {
     $close = $true
   } else {
-    $ans = Read-Host 'Закрыть OpenChamber сейчас? (Y/N)'
+    $ans = Read-Host 'Остановить OpenChamber и его сервер сейчас? (Y/N)'
     if ($ans -match '^([YyДд]|[Yy]es|[Дд]а)$') { $close = $true }
   }
-  if (-not $close) { throw 'Прервано: сначала полностью выйдите из OpenChamber (трей -> Quit) и запустите снова.' }
+  if (-not $close) { throw 'Прервано: сначала выйдите из OpenChamber с остановкой сервера, затем повторите запуск скрипта.' }
   Write-Step 'Закрываю OpenChamber...'
-  Stop-Process -Name 'OpenChamber' -Force -ErrorAction SilentlyContinue
+  Stop-Process -Name $processNames -Force -ErrorAction SilentlyContinue
   $waited = 0
-  while ((Get-Process -Name 'OpenChamber' -ErrorAction SilentlyContinue) -and ($waited -lt 15)) {
+  while ((Get-Process -Name $processNames -ErrorAction SilentlyContinue) -and ($waited -lt 15)) {
     Start-Sleep -Seconds 1; $waited++
   }
-  if (Get-Process -Name 'OpenChamber' -ErrorAction SilentlyContinue) {
-    throw 'Не смог закрыть OpenChamber. Выйдите вручную (трей -> Quit) и запустите снова.'
+  if (Get-Process -Name $processNames -ErrorAction SilentlyContinue) {
+    throw 'Не удалось закрыть OpenChamber или остановить сервер. Выйдите с остановкой сервера вручную и повторите запуск скрипта.'
   }
   Write-Ok 'OpenChamber закрыт.'
 }
