@@ -15,7 +15,12 @@ $app = Join-Path $work 'app'
 7z x $archive.FullName "-o$app" 'OpenChamber.exe' 'resources\web-dist\*' | Out-Null
 $web = Join-Path $app 'resources\web-dist'
 function Get-WebManifest {
-  Get-ChildItem $web -Recurse -File | Get-FileHash | ForEach-Object { "$($_.Path) $($_.Hash)" }
+  Get-ChildItem $web -Recurse -File | Get-FileHash | ForEach-Object {
+    if ($_.Path -eq "$web\assets\.ru-patch.json") {
+      # Each installation records a new timestamp.
+      Get-Content -LiteralPath $_.Path -Raw | ConvertFrom-Json | Select-Object * -ExcludeProperty date | ConvertTo-Json -Compress
+    } else { "$($_.Path) $($_.Hash)" }
+  }
 }
 $original = Get-WebManifest
 if (!$original) { throw 'Нет файлов интерфейса' }
@@ -25,7 +30,10 @@ foreach ($pass in 1,2) {
   if ($chunks.Count -ne 1) { throw 'Ожидался один русский модуль' }
   $current = Get-WebManifest
   if ($pass -eq 1) { $patched = $current }
-  elseif (Compare-Object $patched $current) { throw 'Повторная установка изменила файлы' }
+  elseif ($diff = Compare-Object $patched $current) {
+    $diff | Select-Object -First 10 | Format-List
+    throw 'Повторная установка изменила файлы'
+  }
 }
 powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ./uninstall-desktop-ru.ps1 -OpenChamberPath $app
 if (Compare-Object $original (Get-WebManifest)) { throw 'Исходные файлы не восстановлены' }
