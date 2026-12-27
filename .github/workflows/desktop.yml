@@ -1,0 +1,74 @@
+name: Проверка OpenChamber Desktop
+on:
+  schedule:
+    - cron: '23 4,16 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: desktop-compatibility
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      tag: ${{ steps.latest.outputs.tag }}
+    steps:
+      - id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          info=$(gh api repos/openchamber/openchamber/releases/latest)
+          tag=$(jq -r .tag_name <<< "$info")
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "OpenChamber $tag" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/desktop.yml/runs?status=success&head_sha=$GITHUB_SHA&per_page=1" --jq '.workflow_runs[0].created_at // ""')
+            if [[ "$last" > "$(jq -r .published_at <<< "$info")" ]]; then exit 0; fi
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+  test:
+    needs: release
+    if: needs.release.outputs.tag != ''
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: openchamber/openchamber
+          ref: ${{ env.TAG }}
+          path: upstream
+          sparse-checkout: packages/ui/src/lib/i18n
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Словарь и подстановки
+        run: node .github/messages.cjs
+      - name: Установка, повторная установка и удаление
+        if: ${{ !cancelled() }}
+        run: ./.github/desktop.ps1
+  report:
+    needs: [release, test]
+    if: always() && needs.test.result == 'failure' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          set -eu
+          title="Не прошла проверка OpenChamber Desktop $TAG"
+          issues=$(gh issue list -R "$GITHUB_REPOSITORY" --state all --limit 500 --json title)
+          if jq -e --arg title "$title" 'any(.[]; .title == $title)' <<< "$issues"; then exit 0; fi
+          gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --body "Проверьте словарь, установщик и доступность файлов сборки. [Отчёт и журнал проверки]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
