@@ -7,14 +7,16 @@
 ## Как установить на Windows x64
 
 1. Закройте [OpenChamber Desktop](https://github.com/openchamber/openchamber/releases/latest) через **Quit and stop server** в меню значка рядом с часами.
-2. Выполните в PowerShell команду ниже. Она скачает и запустит [установщик](install-desktop-ru.ps1) из этого репозитория.
+2. [Скачайте онлайн-установщик](https://github.com/kotobarsik/openchamber-ru-installer/releases/latest/download/OpenChamber-RU-Install.cmd) и дважды нажмите `OpenChamber-RU-Install.cmd`. Он загрузит актуальный перевод с GitHub.
 3. Откройте OpenChamber и выберите **Settings → Appearance → Language → Russian**.
+
+Вместо шага 2 можно выполнить в PowerShell команду
 
 ```powershell
 irm https://raw.githubusercontent.com/kotobarsik/openchamber-ru-installer/main/install.ps1 | iex
 ```
 
-**Через ZIP** — скачайте `OpenChamber-RU-v…zip` из [последнего релиза](https://github.com/kotobarsik/openchamber-ru-installer/releases/latest), распакуйте и дважды нажмите `Установить.cmd` вместо шага 2.
+**Без интернета** — заранее скачайте ZIP из [последнего релиза](https://github.com/kotobarsik/openchamber-ru-installer/releases/latest), распакуйте и запустите `OpenChamber-RU → Установить.cmd` вместо шага 2.
 
 ## Обновление и удаление
 
