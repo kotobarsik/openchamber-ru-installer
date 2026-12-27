@@ -265,7 +265,7 @@ function Patch-LocaleFile {
   param([string]$Path)
   $content = [System.IO.File]::ReadAllText($Path, [System.Text.Encoding]::UTF8)
   if ($content -match 'common\.language\.russian') { return 'already' }
-  $m = [regex]::Match($content, '("common\.language\.polish"\s*:\s*"[^"]+",)')
+  $m = [regex]::Match($content, '("common\.language\.polish"\s*:\s*["`][^"`]+["`],)')
   $isDouble = $true
   if (-not $m.Success) {
     $m = [regex]::Match($content, "('common\.language\.polish'\s*:\s*'[^']+',)")
@@ -330,8 +330,8 @@ function Invoke-Rollback {
   Write-Warn 'Откат завершён.'
 }
 
-$restoreLocaleRx = '\brestoreLocale:\(\)=>\{const (?<startup>[A-Za-z_$][A-Za-z0-9_$]*)=[A-Za-z_$][A-Za-z0-9_$]*,(?<profile>[A-Za-z_$][A-Za-z0-9_$]*)=[A-Za-z_$][A-Za-z0-9_$]*;[A-Za-z_$][A-Za-z0-9_$]*\((?<locale>[A-Za-z_$][A-Za-z0-9_$]*\(\)|"ru"),"startup",\(\)=>\k<startup>===[A-Za-z_$][A-Za-z0-9_$]*&&\k<profile>===[A-Za-z_$][A-Za-z0-9_$]*\)\}'
-$patchedInitRx = 'setLocale\("ru"\)|\brestoreLocale:\(\)=>\{[^{};]+;[A-Za-z_$][A-Za-z0-9_$]*\("ru","startup",'
+$restoreLocaleRx = '\brestoreLocale:\(\)=>\{(?:const|let) (?<startup>[A-Za-z_$][A-Za-z0-9_$]*)=[A-Za-z_$][A-Za-z0-9_$]*,(?<profile>[A-Za-z_$][A-Za-z0-9_$]*)=[A-Za-z_$][A-Za-z0-9_$]*;[A-Za-z_$][A-Za-z0-9_$]*\((?<locale>[A-Za-z_$][A-Za-z0-9_$]*\(\)|"ru"),["`]startup["`],\(\)=>\k<startup>===[A-Za-z_$][A-Za-z0-9_$]*&&\k<profile>===[A-Za-z_$][A-Za-z0-9_$]*\)\}'
+$patchedInitRx = 'setLocale\("ru"\)|\brestoreLocale:\(\)=>\{[^{};]+;[A-Za-z_$][A-Za-z0-9_$]*\("ru",["`]startup["`],'
 
 function Test-PatchedLoader {
   param([string]$Core,[string]$Intl,[string]$ChunkName,[string]$Tips)
@@ -343,9 +343,9 @@ function Test-PatchedLoader {
   $res += @{ n = 'init';      ok = ($Core -match $patchedInitRx) }
   # Подпись «Russian» для английского словаря: либо добавлена, либо EN-словарь
   # этой сборки не содержит карты подписей языков (очень старые сборки).
-  $res += @{ n = 'en-label';  ok = (($Core -match '"common\.language\.russian":"Russian"') -or ($Core -notmatch '"common\.language\.hebrew":"Hebrew"')) }
+  $res += @{ n = 'en-label';  ok = (($Core -match '"common\.language\.russian":"Russian"') -or ($Core -notmatch '"common\.language\.hebrew":["`]Hebrew["`]')) }
   # INTL-карта: либо ru:"ru-RU" добавлен, либо карты нет вовсе (старые сборки).
-  $res += @{ n = 'intl';      ok = (($Intl -match 'ru:"ru-RU"') -or ($Intl -notmatch '\{en:"en-US"')) }
+  $res += @{ n = 'intl';      ok = (($Intl -match 'ru:"ru-RU"') -or ($Intl -notmatch '\{en:["`]en-US["`]')) }
   # Карта дневных подсказок лоадера (v2.5.x): либо ru добавлен, либо карты нет.
   # В 2.7.3 карта лежит в отдельном файле ($Tips), поэтому смотрим и его.
   $allCopy = $Core + $Intl + $Tips
@@ -357,13 +357,13 @@ function Test-PatchedLoader {
 # Возвращает @{ text; state }: state = patched | already | skip | FAILED.
 function Patch-IntlMap {
   param([string]$Text)
-  $m = [regex]::Match($Text, '\{en:"en-US"[^{}]{0,400}?\}')
+  $m = [regex]::Match($Text, '\{en:["`]en-US["`][^{}]{0,400}?\}')
   if ($m.Success -and $m.Value -notmatch 'ru:"ru-RU"') {
     $replacement = $m.Value.Substring(0, $m.Value.Length - 1) + ',ru:"ru-RU"}'
     return @{ text = $Text.Substring(0, $m.Index) + $replacement + $Text.Substring($m.Index + $m.Length); state = 'patched' }
   }
   if ($Text -match 'ru:"ru-RU"') { return @{ text = $Text; state = 'already' } }
-  if (-not $m.Success -and $Text -notmatch '\{en:"en-US"') {
+  if (-not $m.Success -and $Text -notmatch '\{en:["`]en-US["`]') {
     # Старые сборки (v1.14.x) могли не иметь этой карты вовсе — там и время
     # форматируется иначе. Не валим установку, только предупреждаем.
     return @{ text = $Text; state = 'skip' }
@@ -451,13 +451,13 @@ $stamp = Read-PatchStamp -StampPath $stampPath
 
 # i18n-ядро (LOCALES-массив + карта подписей локалей) ищем ПО КОНТЕНТУ, а не по имени:
 # в 2.2.x это отдельный chank index-*.js, в 2.1.x — тот же useAppFontEffects-*.js.
-$coreFile = Find-ContentFile -Dir $assets -Patterns @('\["en"(?:,"[A-Za-z-]+")+\]', 'tr:"common\.language\.turkish"')
+$coreFile = Find-ContentFile -Dir $assets -Patterns @('\[["`]en["`](?:,["`][A-Za-z-]+["`])+\]', 'tr:["`]common\.language\.turkish["`]')
 if (-not $coreFile) { throw "Не найдено ядро i18n (LOCALES-массив + карта локалей) в $assets" }
 Write-Step "Файл ядра i18n: $(Split-Path -Leaf $coreFile)"
 
 # INTL-карта locale -> Intl-тег ({en:"en-US",...,tr:"tr-TR"}) в 2.2.x живёт в
 # лоадере useAppFontEffects-*.js, в 2.1.x — в том же файле, что и ядро.
-$intlFile = Find-ContentFile -Dir $assets -Patterns @('\{en:"en-US"[^{}]{0,400}?\}') -PreferredFilter 'useAppFontEffects-*.js'
+$intlFile = Find-ContentFile -Dir $assets -Patterns @('\{en:["`]en-US["`][^{}]{0,400}?\}') -PreferredFilter 'useAppFontEffects-*.js'
 if (-not $intlFile) { $intlFile = $coreFile }
 $sameFile = ($coreFile -eq $intlFile)
 Write-Step "Файл INTL-карты: $(Split-Path -Leaf $intlFile)"
@@ -504,6 +504,15 @@ $settingsEntries = Parse-EntriesFromJsBody -body $settingsBody
 foreach ($k in $settingsEntries.Keys) { $entries[$k] = $settingsEntries[$k] }
 $mainEntries = Parse-EntriesFromJsBody -body $dictBody
 foreach ($k in $mainEntries.Keys) { $entries[$k] = $mainEntries[$k] }
+
+# Older clients do not pass these parameters.
+if (-not $coreText.Contains('{computer}')) {
+  $entries['mobile.connect.welcome.scanHint'] = 'На компьютере откройте «Добавить устройство», чтобы показать QR-код, затем отсканируйте его здесь.'
+}
+$relayKey = 'settings.remoteInstances.clientAuth.relayConflict.confirmMessage'
+if ($entries.ContainsKey($relayKey) -and $coreText -notmatch 'relayConflict\.confirmMessage"\s*:\s*["`][^\x60]{0,400}?\{action\}') {
+  $entries[$relayKey] = $entries[$relayKey].Replace('{action}', 'Добавить устройство')
+}
 
 # До 2.9.0 подтверждение удаления stash получает ref, а не name.
 $stashDropKey = 'gitView.stashes.confirm.drop'
@@ -571,7 +580,7 @@ function Report-PatchState {
 }
 
 $localesState = 'FAILED'
-$m = [regex]::Match($core, '\["en"(?:,"[A-Za-z-]+")+\]')
+$m = [regex]::Match($core, '\[["`]en["`](?:,["`][A-Za-z-]+["`])+\]')
 if ($m.Success -and $m.Value -notmatch '"ru"') {
   $arr = $m.Value.TrimEnd(']') + ',"ru"]'
   $core = $core.Substring(0, $m.Index) + $arr + $core.Substring($m.Index + $m.Length)
@@ -585,8 +594,8 @@ $labelsState = 'FAILED'
 # В 2.3.1 после tr идут ar/he, поэтому старый якорь '…turkish"}' больше не совпадает.
 # Цепляемся к самой паре tr и вставляем ru сразу после неё (закрывающая скобка
 # объекта остаётся на месте, что верно и для старых сборок, где tr был последним).
-$m = [regex]::Match($core, 'tr:"common\.language\.turkish"')
-$labelsReplacement = 'tr:"common.language.turkish",ru:"common.language.russian"'
+$m = [regex]::Match($core, 'tr:["`]common\.language\.turkish["`]')
+$labelsReplacement = $m.Value + ',ru:"common.language.russian"'
 if (-not $m.Success) {
   # Fallback for older builds (v1.14.x) without de/tr locales
   $m = [regex]::Match($core, '(ja:"common\.language\.japanese"\s*,?\s*\})')
@@ -608,11 +617,11 @@ $enLabelState = 'FAILED'
 if ($core -match '"common\.language\.russian":"Russian"') {
   $enLabelState = 'already'
 } else {
-  $mEn = [regex]::Match($core, '"common\.language\.hebrew":"Hebrew",')
+  $mEn = [regex]::Match($core, '"common\.language\.hebrew":["`]Hebrew["`],')
   if ($mEn.Success) {
     $core = $core.Substring(0, $mEn.Index + $mEn.Length) + '"common.language.russian":"Russian",' + $core.Substring($mEn.Index + $mEn.Length)
     $enLabelState = 'patched'
-  } elseif ($core -notmatch '"common\.language\.hebrew":"Hebrew"') {
+  } elseif ($core -notmatch '"common\.language\.hebrew":["`]Hebrew["`]') {
     # Старые сборки без ar/he в словаре — подпись некуда вставлять, не валим установку.
     $enLabelState = 'skip'
   }
@@ -631,7 +640,7 @@ $m = [regex]::Match($core, '([A-Za-z_$][A-Za-z0-9_$]*)==="tr"\|\|\1\.startsWith\
 $normParam = $null
 if ($m.Success) { $normParam = $m.Groups[1].Value }
 if (-not $m.Success) {
-  $m = [regex]::Match($core, 'if\(([A-Za-z_$][A-Za-z0-9_$]*)==="tr"\|\|\1\.startsWith\("tr-"\)\)return"tr";')
+  $m = [regex]::Match($core, 'if\(([A-Za-z_$][A-Za-z0-9_$]*)===["`]tr["`]\|\|\1\.startsWith\(["`]tr-["`]\)\)return["`]tr["`];')
   if ($m.Success) { $normParam = $m.Groups[1].Value; $normStyle = 'if' }
 }
 if (-not $m.Success) {
@@ -680,7 +689,7 @@ if ($core -match (':[A-Za-z_$][A-Za-z0-9_$]*==="ru"\?await\s+\w+\(\(\)=>import\(
   if ($m.Success) { $importParam = $m.Groups[1].Value; $importFn = $m.Groups[2].Value; $importDeps = $m.Groups[3].Value }
   if (-not $m.Success) {
     # Fallback for older builds (v1.14.x, bare imports without mapDeps)
-    $m = [regex]::Match($core, '([A-Za-z_$][A-Za-z0-9_$]*)==="pl"\?await\s+([a-zA-Z_]+)\(\(\)=>import\("\./pl-[A-Za-z0-9_-]+\.js"\),\[\]\)')
+    $m = [regex]::Match($core, '([A-Za-z_$][A-Za-z0-9_$]*)===["`]pl["`]\?await\s+([a-zA-Z_]+)\(\(\)=>import\("\./pl-[A-Za-z0-9_-]+\.js"\),\[\]\)')
     if ($m.Success) { $importParam = $m.Groups[1].Value; $importFn = $m.Groups[2].Value; $importDeps = '[]' }
   }
   if ($m.Success) {
@@ -819,7 +828,7 @@ if ($tipsFile -and $null -ne $tips -and $tips -ne $origTips) {
 Next-Step 'Патч остальных локалей'
 Write-Step 'Добавляю common.language.russian в остальные локали...'
 $localeFiles = Get-ChildItem -LiteralPath $assets -Filter '*.js' -ErrorAction SilentlyContinue | Where-Object {
-  $_.Name -match '^(en|fr|zh-CN|zh-TW|uk|es|pt-BR|ko|pl|ja|de|tr|nl|ar|he)-' -and $_.Name -notmatch '^ru-'
+  $_.Name -match '^(en|fr|zh-CN|zh-TW|uk|es|pt-BR|ko|pl|ja|de|tr|nl|ar|he|it|gl)-' -and $_.Name -notmatch '^ru-'
 }
 $localeFailed = @()
 $localeSkipped = @()

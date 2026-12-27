@@ -99,7 +99,7 @@ function Get-AppVersion {
   return 'unknown'
 }
 
-$restoreInitRx = '\brestoreLocale:\(\)=>\{[^{};]+;[A-Za-z_$][A-Za-z0-9_$]*\("ru","startup",[^{}]*\)\}'
+$restoreInitRx = '\brestoreLocale:\(\)=>\{[^{};]+;[A-Za-z_$][A-Za-z0-9_$]*\("ru",["`]startup["`],[^{}]*\)\}'
 
 function Remove-RuFromLoader {
   # Best-effort surgical reversal of the RU patch when no .bak exists.
@@ -107,7 +107,7 @@ function Remove-RuFromLoader {
   param([string]$Loader,[string]$InitOrig)
   $l = $Loader
   $l = $l.Replace('try{if(JSON.parse(window.localStorage.getItem("openchamber.i18n.v1")||"null")?.locale==="ru")return Promise.resolve(true)}catch{}', '')
-  $l = [regex]::Replace($l, '(\["en"(?:,"[A-Za-z-]+")*),"ru"\]', '$1]')
+  $l = [regex]::Replace($l, '(\[["`]en["`](?:,["`][A-Za-z-]+["`])*),"ru"\]', '$1]')
   # В 2.3.1 ru вставляется после tr, а дальше идут ar/he, поэтому '…russian"}' уже не
   # закрывает объект — вырезаем саму пару целиком, не трогая следующую за ней.
   $l = $l -replace ',ru:"common\.language\.russian"', ''
@@ -218,14 +218,14 @@ if ($stamp -and $stamp.core) {
   if (Test-Path -LiteralPath $cand) { $coreFile = $cand }
 }
 if (-not $coreFile) {
-  $coreFile = Find-ContentFile -Dir $assets -Patterns @('\["en"(?:,"[A-Za-z-]+")+\]', 'tr:"common\.language\.turkish"')
+  $coreFile = Find-ContentFile -Dir $assets -Patterns @('\[["`]en["`](?:,["`][A-Za-z-]+["`])+\]', 'tr:["`]common\.language\.turkish["`]')
 }
 if ($stamp -and $stamp.intl) {
   $cand = Join-Path $assets $stamp.intl
   if (Test-Path -LiteralPath $cand) { $intlFile = $cand }
 }
 if (-not $intlFile) {
-  $intlFile = Find-ContentFile -Dir $assets -Patterns @('\{en:"en-US"[^{}]{0,400}?\}') -PreferredFilter 'useAppFontEffects-*.js'
+  $intlFile = Find-ContentFile -Dir $assets -Patterns @('\{en:["`]en-US["`][^{}]{0,400}?\}') -PreferredFilter 'useAppFontEffects-*.js'
 }
 if (-not $intlFile) { $intlFile = $coreFile }
 
@@ -271,7 +271,7 @@ if (-not $coreFile) { Write-Warn '  Ядро i18n не найдено — про
 Write-Step 'Восстанавливаю чанки локалей из бэкапов...'
 # Список локалей держим в паре с установщиком (install-desktop-ru.ps1, шаг 5).
 # Если добавить новую локаль там и забыть здесь — uninstall оставит её .bak.
-$localeRx = '^(en|fr|zh-CN|zh-TW|uk|es|pt-BR|ko|pl|ja|de|tr|nl|ar|he)-'
+$localeRx = '^(en|fr|zh-CN|zh-TW|uk|es|pt-BR|ko|pl|ja|de|tr|nl|ar|he|it|gl)-'
 $localeFiles = Get-ChildItem -LiteralPath $assets -Filter '*.js' -ErrorAction SilentlyContinue | Where-Object {
   $_.Name -match $localeRx
 }
