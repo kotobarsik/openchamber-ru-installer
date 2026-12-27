@@ -2,14 +2,12 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $version = $env:TAG.Substring(1)
 $name = "OpenChamber-$version-win-x64.exe"
-$release = Invoke-RestMethod "https://api.github.com/repos/openchamber/openchamber/releases/tags/$env:TAG"
-$asset = $release.assets | Where-Object name -eq $name
-if (!$asset.digest) { throw "Нет файла или SHA-256 для $name" }
+if (!$env:DIGEST) { throw "Нет файла или SHA-256 для $name" }
 $work = Join-Path $env:RUNNER_TEMP 'desktop-test'
 New-Item -ItemType Directory $work | Out-Null
 $exe = Join-Path $work $name
-curl.exe -fsSL --retry 3 $asset.browser_download_url -o $exe
-if ("sha256:$((Get-FileHash $exe).Hash)" -ne $asset.digest) { throw 'SHA-256 не совпадает' }
+curl.exe -fsSL --retry 3 "https://github.com/openchamber/openchamber/releases/download/$env:TAG/$name" -o $exe
+if ("sha256:$((Get-FileHash $exe).Hash)" -ne $env:DIGEST) { throw 'SHA-256 не совпадает' }
 7z x $exe "-o$work" -r 'app-64.7z' | Out-Null
 $archive = Get-ChildItem $work -Recurse -Filter app-64.7z | Select-Object -First 1
 if (!$archive) { throw 'Не найден app-64.7z' }

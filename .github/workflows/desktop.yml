@@ -14,6 +14,7 @@ jobs:
       actions: read
     outputs:
       tag: ${{ steps.latest.outputs.tag }}
+      digest: ${{ steps.latest.outputs.digest }}
     steps:
       - id: latest
         env:
@@ -29,6 +30,8 @@ jobs:
             if [[ "$last" > "$(jq -r .published_at <<< "$info")" ]]; then exit 0; fi
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          digest=$(jq -r '.assets[] | select(.name | endswith("-win-x64.exe")) | .digest' <<< "$info")
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
   test:
     needs: release
     if: needs.release.outputs.tag != ''
@@ -36,18 +39,19 @@ jobs:
     timeout-minutes: 20
     env:
       TAG: ${{ needs.release.outputs.tag }}
+      DIGEST: ${{ needs.release.outputs.digest }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           repository: openchamber/openchamber
           ref: ${{ env.TAG }}
           path: upstream
           sparse-checkout: packages/ui/src/lib/i18n
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
       - name: Словарь и подстановки
