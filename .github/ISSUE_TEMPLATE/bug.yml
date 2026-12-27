@@ -1,0 +1,27 @@
+name: Ошибка русификатора
+description: Не устанавливается перевод, пропадает русский язык или есть ошибка в тексте
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Версия OpenChamber Desktop
+      placeholder: Например, 2.12.1
+    validations:
+      required: true
+  - type: dropdown
+    id: method
+    attributes:
+      label: Как установили перевод?
+      options:
+        - PowerShell
+        - ZIP
+        - Другой способ
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Что произошло?
+      description: Укажите шаги и текст ошибки. Для неточного перевода укажите раздел и нужную фразу. Скройте личные данные и токены.
+    validations:
+      required: true
